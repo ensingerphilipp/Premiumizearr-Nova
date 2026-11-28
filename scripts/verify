@@ -7,8 +7,8 @@
 #
 # Rules enforced here:
 #   - never skip a mandatory check;
-#   - never download/install toolchains (GOTOOLCHAIN=local; npm dependencies
-#     are the only downloads);
+#   - use locally provisioned toolchains (GOTOOLCHAIN=local); Go and npm
+#     may fetch project dependencies;
 #   - never modify go.mod or product source to satisfy a check;
 #   - fail with an actionable message on the first failing check.
 
@@ -85,6 +85,10 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 echo "curl:                    $(curl --version | head -1)"
 
+for tool in timeout setsid; do
+  command -v "$tool" >/dev/null 2>&1 || fail "$tool is required for the dev-server smoke check."
+done
+
 # --- Mandatory checks (the gate fails on the first failure) ------------------
 
 step "Check 1/12: gofmt clean, incl. -s simplifications (tracked Go files)"
@@ -100,14 +104,18 @@ if ! go vet ./...; then
   fail "go vet ./... reported findings. Fix them per their intended behavior; no suppressions or -vet=off (see PROJECT.md)."
 fi
 
-step "Check 3/12: go mod verify (module checksums against go.sum)"
+step "Check 3/12: go mod verify (module-cache integrity)"
 if ! go mod verify; then
-  fail "go mod verify failed: module checksums do not match go.sum (possible module-cache tampering)."
+  fail "go mod verify failed: see the module-cache diagnostics above."
 fi
 
 step "Check 4/12: go mod tidy drift (go.mod/go.sum vs. real imports)"
-if ! go mod tidy -diff; then
-  fail "go mod tidy -diff reported changes: go.mod/go.sum are out of sync with the real imports. Run 'go mod tidy' and commit the result."
+if ! TIDY_DIFF="$(go mod tidy -diff)"; then
+  if [[ -n "${TIDY_DIFF}" ]]; then
+    printf '%s\n' "${TIDY_DIFF}"
+    fail "go.mod/go.sum differ from go mod tidy. Run 'go mod tidy' and commit the result."
+  fi
+  fail "go mod tidy could not calculate a diff. See the Go diagnostic above and check dependency availability."
 fi
 
 step "Check 5/12: production-style Go build"
@@ -130,7 +138,11 @@ if ! go test -race ./...; then
 fi
 
 step "Check 8/12: config file validation (CI workflows, goreleaser, config.yaml, renovate.json)"
-if ! go run ./scripts/configlint .github/workflows/*.yml .goreleaser.yaml .prerelease.goreleaser.yaml config.yaml renovate.json; then
+shopt -s nullglob
+WORKFLOWS=(.github/workflows/*.yml .github/workflows/*.yaml)
+shopt -u nullglob
+(( ${#WORKFLOWS[@]} > 0 )) || fail "no workflow files found in .github/workflows/"
+if ! go run ./scripts/configlint "${WORKFLOWS[@]}" .goreleaser.yaml .prerelease.goreleaser.yaml config.yaml renovate.json; then
   fail "config file validation failed: at least one YAML/JSON config file has a syntax error."
 fi
 
@@ -150,7 +162,8 @@ if ! (cd web && npm run build); then
 fi
 
 step "Check 12/12: web dev-server smoke (npm run dev serves bundle.js)"
-DEV_LOG="$(mktemp)"
+DEV_LOG="${BUILD_DIR}/dev.log"
+DEV_RESULT="${BUILD_DIR}/first-compilation"
 DEV_PID=""
 cleanup() {
   # Also fires on interruption: never leave the dev server running on port
@@ -159,28 +172,25 @@ cleanup() {
     kill -TERM -- "-${DEV_PID}" 2>/dev/null || true
     kill -TERM "${DEV_PID}" 2>/dev/null || true
   fi
-  rm -rf "${BUILD_DIR}" "${DEV_LOG}"
+  rm -rf "${BUILD_DIR}"
 }
 trap cleanup EXIT
-setsid bash -c 'cd web && npm run dev' >"${DEV_LOG}" 2>&1 &
+VERIFY_DEV_RESULT="${DEV_RESULT}" setsid bash -c 'cd web && exec npm run dev -- --host 127.0.0.1 --port 8080' >"${DEV_LOG}" 2>&1 &
 DEV_PID=$!
-BUNDLE_OK=0
-for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/bundle.js; then
-    BUNDLE_OK=1
-    break
-  fi
-  sleep 1
-done
-kill -TERM -- "-${DEV_PID}" 2>/dev/null || true
-kill -TERM "${DEV_PID}" 2>/dev/null || true
-wait "${DEV_PID}" 2>/dev/null || true
-DEV_PID=""
-if [[ "${BUNDLE_OK}" -ne 1 ]]; then
+
+# One deadline covers both webpack's first compilation and every HTTP retry.
+if ! timeout 30s bash -c '
+  until [[ -s "$1" ]]; do sleep 0.1; done
+  [[ $(<"$1") == ok ]] || exit 1
+  until curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/bundle.js; do sleep 1; done
+' _ "${DEV_RESULT}"; then
   tail -20 "${DEV_LOG}"
-  fail "web dev-server smoke failed: http://127.0.0.1:8080/bundle.js not reachable within 30s of 'npm run dev'."
+  if [[ -s "${DEV_RESULT}" && $(<"${DEV_RESULT}") == failed ]]; then
+    fail "webpack reported errors in the first development compilation."
+  fi
+  fail "dev-server smoke did not complete within 30s. See the startup log above."
 fi
-echo "dev server served bundle.js over HTTP"
+echo "development compilation passed and bundle.js was served over HTTP"
 
 echo ""
 echo "VERIFY: PASS — all checks green"
