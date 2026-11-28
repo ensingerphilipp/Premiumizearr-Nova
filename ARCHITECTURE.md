@@ -184,7 +184,7 @@ checks; never downloads or installs toolchains (verification exports
   `toolchain go1.24.2` is never edited to make this pass).
 - Node major == 26; npm present.
 - C compiler resolvable (`cc`/`gcc`/`clang`) — required for `go test -race`.
-- `curl` present — required for the web dev-server smoke check.
+- The web dev-server smoke check requires `curl`, `setsid`, and GNU `timeout`.
 
 **Mandatory checks, in order (any failure fails the gate):**
 
@@ -192,10 +192,11 @@ checks; never downloads or installs toolchains (verification exports
    `git ls-files -z '*.go' | xargs -0 -r gofmt -s -l` → must be empty
    (offenders listed).
 2. `go vet ./...` clean.
-3. `go mod verify` clean (module checksums match `go.sum`; supply-chain
-   tamper check).
+3. `go mod verify` checks downloaded modules against hashes recorded in the Go module cache.
 4. `go mod tidy -diff` clean (`go.mod`/`go.sum` in sync with real imports;
-   `go.mod` is never modified by the gate).
+   `go.mod` is never modified by the gate). Tidy also resolves packages imported
+   by dependencies’ tests. Allow access to the configured Go proxy or warm the
+   cache with `go mod tidy -diff` while online before running offline Go checks.
 5. Production-style build:
    `CGO_ENABLED=0 go build -tags 'netgo osusergo' -ldflags '-extldflags
    "-static"' ./cmd/premiumizearrd` → temp dir.
@@ -205,7 +206,7 @@ checks; never downloads or installs toolchains (verification exports
 7. `go test -race ./...` clean.
 8. Config file validation via `go run ./scripts/configlint` (uses only
    existing `go.mod` dependencies; every YAML document in a stream is
-   decoded): all `.github/workflows/*.yml`, `.goreleaser.yaml`,
+   decoded): GitHub workflows with either a `.yml` or `.yaml` extension, `.goreleaser.yaml`,
    `.prerelease.goreleaser.yaml`, `config.yaml`, `renovate.json` must parse
    as YAML/JSON.
 9. `cd web && npm ci` (locked dependency graph).
@@ -213,11 +214,10 @@ checks; never downloads or installs toolchains (verification exports
     CVEs anywhere in the dependency tree — the UI's bundled packages live
     in devDependencies, so the audit covers the full tree).
 11. `cd web && npm run build` (production webpack build).
-12. Web dev-server smoke: `npm run dev` is started on its own session, the
-    gate fetches `http://127.0.0.1:8080/bundle.js` via `curl --max-time 3`
-    within 30s, and the dev-server process tree is terminated afterwards
-    (also via the EXIT trap on interruption) (catches a broken
-    dev workflow that the production build does not exercise).
+12. The gate starts `npm run dev` on `127.0.0.1:8080` in its own session.
+    Webpack must report a successful first compilation and `curl` must fetch
+    `/bundle.js` within one 30-second deadline. The exit trap stops the
+    dev-server process group.
 
 ## Known risks & limitations (verified, not yet fixed)
 
