@@ -1,9 +1,7 @@
 // Command configlint validates YAML and JSON configuration files that the
 // repository depends on (CI workflows, goreleaser configs, renovate.json,
 // config.yaml). It is the verification helper behind the "config file
-// validation" gate check and uses only dependencies already present in
-// go.mod, so the gate contract ("npm dependencies are the only downloads")
-// is preserved.
+// validation" gate check and uses the project's existing YAML dependency.
 package main
 
 import (
