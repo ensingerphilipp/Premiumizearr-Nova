@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"path"
 	"sort"
-	"strings"
 
 	"github.com/ensingerphilipp/premiumizearr-nova/internal/config"
 	"github.com/ensingerphilipp/premiumizearr-nova/pkg/premiumizeme"
@@ -123,17 +122,8 @@ func (s *WebServerService) BlackholeHandler(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		for i, n := range s.directoryWatcherService.Queue.GetQueue() {
-			// Queue keys are OS-native (filepath.Join on Windows yields
-			// backslashes); normalize before the slash-only Base so the
-			// UI shows the file name on every platform (review finding R1-9).
-			name := path.Base(strings.ReplaceAll(n, "\\", "/"))
-			// The Arr is derived with the same shared classification the
-			// upload routing uses: only a file directly inside a currently
-			// configured Arr subfolder under the current blackhole root
-			// reports an Arr. Root files, feature-off files, arbitrary
-			// subfolders, nested files, and leftovers of a previous
-			// blackhole location report an empty Arr (finding S-23).
-			arr := configuredBlackholeSlug(n, blackholeDir, enabled, arrs)
+      name := path.Base(n)
+      arr := configuredBlackholeSlug(n, blackholeDir, enabled, arrs)
 			resp.BlackholeFiles = append(resp.BlackholeFiles, BlackholeFile{
 				ID:   i,
 				Name: name,

@@ -65,3 +65,18 @@ module.exports = {
 		minimizer: [new EsbuildPlugin({ target: "es2020" })],
 	},
 };
+
+const smokeResult = process.env.VERIFY_DEV_RESULT;
+if (smokeResult) {
+	module.exports.plugins.push({
+		apply(compiler) {
+			let reported = false;
+			compiler.hooks.done.tap('VerifyFirstDevCompilation', stats => {
+				if (!reported) {
+					require('node:fs').writeFileSync(smokeResult, stats.hasErrors() ? 'failed' : 'ok');
+					reported = true;
+				}
+			});
+		}
+	});
+}
