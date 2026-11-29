@@ -101,6 +101,7 @@ func reconfigWorkerLoop(ch chan struct{}) {
 		reconfigMu.Lock()
 		batch := reconfigPend
 		reconfigPend = make(map[*Config]reconfigRequest)
+		batchGen := reconfigPendingGen
 		reconfigMu.Unlock()
 
 		for _, req := range batch {
@@ -108,7 +109,12 @@ func reconfigWorkerLoop(ch chan struct{}) {
 		}
 
 		reconfigMu.Lock()
-		reconfigProcessedGen = reconfigPendingGen
+		// Stamp the gen the batch DRAINED, not the current pending gen:
+		// saves enqueued while the batch ran bump the pending gen, and
+		// stamping that value would let WaitReconfigIdle declare idle
+		// before those callbacks ran - their writes would then race the
+		// drained assertions (finding: PR #69 reconfig drain barrier).
+		reconfigProcessedGen = batchGen
 		needSignal := len(reconfigPend) > 0
 		if needSignal {
 			select {
