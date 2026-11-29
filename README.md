@@ -14,6 +14,12 @@
 
 *MAINTENANCE: Verification gate extended to 12 checks, Windows build support removed (Linux-only releases), Migrate all Dependencies to latest*
 
+-----
+When **Updating** dont forget to
+```cmd
+docker pull ghcr.io/ensingerphilipp/premiumizearr-nova:latest
+```
+
 ## Enjoying so far? Im running on ☕
 <a href="https://ko-fi.com/K3K819CODS"><img src="https://uploads-ssl.webflow.com/5c14e387dab576fe667689cf/5cbed8a4ae2b88347c06c923_BuyMeACoffee_blue-p-500.png" width="250px"></a>
 
@@ -60,6 +66,7 @@ It is highly recommended to use the amd64 and arm64 docker images.
 [Docker images are listed here](https://github.com/ensingerphilipp/premiumizearr-nova/pkgs/container/premiumizearr-nova)
 
 ```cmd
+docker pull ghcr.io/ensingerphilipp/premiumizearr-nova:latest
 docker run -d --name premiumizearr \
   --network=compose_default \
   -v /mount/premiumize/data:/data \
