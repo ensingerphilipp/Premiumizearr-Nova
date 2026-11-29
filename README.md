@@ -31,9 +31,9 @@ The code has been reused with modifications to suit my own use case.
 * Added Lidarr Support @FuJa0815
 * Added Transfer-Only-Mode
 * Several minor improvements and fixes
-
-Next Steps:
-* Fix Sonarr Connection Bugs
+* Fixed Connection Bugs, Marking as Failed and History
+* Added Manual Polling & per-Arr Subfolders
+* Support for Network-Storage and respect Quota-Limit
 
 ## Features
 
@@ -78,20 +78,11 @@ For CIFS/SMB, NFS, or FUSE mounts, set permissions or UID/GID mapping on the hos
 so the container's `PUID`/`PGID` can read and write the mounted folders. Container
 startup skips ownership changes on detected network mounts. When a network mount
 is nested inside a local directory, startup still sets ownership of the local
-directory and its local contents while excluding the network subtree. Ownership
-work has a 10-second timeout for each target directory (including path resolution,
-mount checks, and any selective traversal), followed by a 2-second forced-stop
-deadline; a failure is logged and startup continues. To manage all ownership on
+directory and its local contents while excluding the network subtree. To manage all ownership on
 the host, add `-e PREMIUMIZEARR_SKIP_CHOWN=true` to skip these changes entirely.
 
-The four-day download cleanup runs after the HTTP listener starts and before
-the transfer loop begins downloading. A stalled downloads mount can still pause
-that worker until the filesystem recovers, while the web UI remains available.
-Keep `/data` (configuration and logs) and the application files on responsive
-storage, since they are needed to start the daemon.
-
 > Note: The /data mount is where the `config.yaml` and log files are kept
-> You might need to run the docker command with UID GID 1000 on the host as well
+> In case of problems, You might need to run the docker command with UID GID 1000 on the host as well
 > If you absolutely can not use docker, scroll to the bottom of the README for unsupported Installation-Methods, they are automatically built and untested.
 
 ## First Setup
@@ -104,7 +95,7 @@ If you already use this binding for something else you can edit them in the `con
 
 > WARNING: This app exposes api keys in the ui and does not have authentication, it is strongly recommended you put it behind a reverse proxy with auth and set the host to `127.0.0.1` to hide the app from the web.
 
-### Sonarr/Radarr
+### Sonarr/Radarr/Lidarr
 
 - Go to your Arr's `Download Client` settings page
 - Add a new Torrent Blackhole client, set the `Torrent Folder` to the previously set `BlackholeDirectory` location, set the `Watch Folder` to the previously set `DownloadsDirectory` location
@@ -130,6 +121,44 @@ location /premiumizearr/ {
     proxy_set_header Connection $http_connection;
 }
 ```
+
+## Configuration ⚙️
+
+All settings live in `config.yaml` (Docker: inside your `/data` mount) and can also be edited via the **web UI Config tab**.
+
+### Premiumize
+| Setting | Default | Description |
+|---|---|---|
+| `PremiumizemeAPIKey` | – | Your premiumize.me API key. |
+| `DownloadSpeedLimit` | `100` | Max download speed in MB/s. |
+| `TransferOnlyMode` | `false` | If `true`, Premiumizearr only creates cloud transfers and never downloads files to disk. |
+| `EnableTlsCheck` | `false` | If `true`, verifies premiumize.me TLS certificates (not recommended due to instability with some CDNs). |
+| `MaxActivePremiumizeTransfers` | `20` | Pauses new blackhole submissions while the account has this many active transfers (shared pool — transfers outside of premiuzearr count too). |
+
+### *Arr apps
+| Setting | Default | Description |
+|---|---|---|
+| `Arrs` | 3 entries | List of Sonarr/Radarr/Lidarr instances with `Name`, `URL`, `APIKey` and `Type`. `Name` must be a unique slug (lowercase letters, digits, hyphens). |
+| `EnableArrSubfolders` | `false` | If `true`, each *Arr gets its own subfolder in the blackhole and downloads directories, locally and on Premiumize. |
+| `ArrHistoryUpdateIntervalSeconds` | `20` | How often *Arr history is fetched and updated. |
+| `ErroredTransferDeleteGracePeriodSeconds` | `300` | How long an errored Premiumize transfer without a matching *Arr "grabbed" record is kept before being deleted. (dont change if you dont know what youre doing) |
+
+### Blackhole & downloads
+| Setting | Default | Description |
+|---|---|---|
+| `BlackholeDirectory` | – | Folder *Arrs drop torrent/magnet files into. |
+| `PollBlackholeDirectory` | `false` | If `true`, polls the blackhole folder instead of relying on filesystem events (generally a usefule and stable mode, often needed for NFS/SMB/network mounts). |
+| `PollBlackholeIntervalMinutes` | `10` | Polling interval for the blackhole directory. |
+| `DownloadsDirectory` | – | Where completed downloads are stored. |
+| `TransferDirectory` | `arrDownloads` | Premiumize folder name used for transfers. |
+| `SimultaneousDownloads` | `5` | Max concurrent downloads to your local disk. |
+
+### Web UI
+| Setting | Default | Description |
+|---|---|---|
+| `bindIP` | `0.0.0.0` | IP the web UI binds to. |
+| `bindPort` | `8182` | Port the web UI binds to. |
+| `WebRoot` | – | Base path for serving the UI behind a reverse proxy (e.g. `/premiumizearr`). |
 
 ## License
 
@@ -191,4 +220,4 @@ sudo dpkg -i premiumizearr_x.x.x.x_linux_amd64.deb
 
 ### Windows
 
-There is no Windows build. Premiumizearr-Nova is released for Linux only (binary, deb, Docker); on Windows use the Docker image.
+There is no Windows build.
