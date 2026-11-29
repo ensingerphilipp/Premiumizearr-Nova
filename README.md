@@ -1,14 +1,24 @@
 # Premiumizearr-Nova
-## Build 1.5.5
+## Build 1.6.0
 
 [![Build](https://github.com/ensingerphilipp/premiumizearr-nova/actions/workflows/build.yml/badge.svg)](https://github.com/ensingerphilipp/premiumizearr-nova/actions/workflows/build.yml)
 
-*BUGFIX Release:* 
-* Fix transfer folder not being applied to new uploads (multipart field)
-* Fix crash when the web UI queries blackhole status before startup completes
-* Fix SimultaneousDownloads limit being miscounted by the download count
+*BUGFIX Release:*
+* Fix errored-transfer reporting: failed uploads now mark the newest matched *arr history record (Sonarr no longer stuck in "downloading")
+* Fix history pagination so failed uploads beyond the first 1,000 history records are found and reported
+* Fix startup blocking on CIFS/SMB/NFS mounts - web UI is available before ownership changes and download cleanup finish
+* Fix Config tab crash when the config has no Arrs section
+* Fix blank web UI when served under a non-empty WebRoot path
+* Fix numeric config fields being silently saved as 0 when cleared in the UI
+* Fix web UI download speed readout stuck at 0 B/s and silently swallowed config-load errors
 
-*NEW: Pause blackhole submissions when the Premiumize fair-use quota is exhausted* ✅
+*NEW: Per-Arr subfolders - each configured *arr gets its own blackhole/downloads subfolder, locally and on Premiumize (opt-in)* ✅
+
+*NEW: Opt-in blackhole directory polling for filesystems without reliable file watching* ✅
+
+*NEW: Active Premiumize transfer cap (MaxActivePremiumizeTransfers, default 20)* ✅
+
+*MAINTENANCE: Verification gate extended to 12 checks, Windows build support removed (Linux-only releases)*
 
 ## Enjoying so far? Im running on ☕
 <a href="https://ko-fi.com/K3K819CODS"><img src="https://uploads-ssl.webflow.com/5c14e387dab576fe667689cf/5cbed8a4ae2b88347c06c923_BuyMeACoffee_blue-p-500.png" width="250px"></a>
