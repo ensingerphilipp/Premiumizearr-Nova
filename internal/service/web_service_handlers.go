@@ -122,8 +122,8 @@ func (s *WebServerService) BlackholeHandler(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		for i, n := range s.directoryWatcherService.Queue.GetQueue() {
-      name := path.Base(n)
-      arr := configuredBlackholeSlug(n, blackholeDir, enabled, arrs)
+			name := path.Base(n)
+			arr := configuredBlackholeSlug(n, blackholeDir, enabled, arrs)
 			resp.BlackholeFiles = append(resp.BlackholeFiles, BlackholeFile{
 				ID:   i,
 				Name: name,
