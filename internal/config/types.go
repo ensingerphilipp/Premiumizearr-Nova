@@ -86,6 +86,15 @@ type Config struct {
 	TransferOnlyMode             bool `yaml:"TransferOnlyMode" json:"TransferOnlyMode"`
 	EnableArrSubfolders          bool `yaml:"EnableArrSubfolders" json:"EnableArrSubfolders"`
 
+	// MinFairUsePoints keeps this many premiumize.me fair-use points in
+	// reserve for use outside Premiumizearr: while the account's remaining
+	// points (regular + booster) are below it, no new download to disk
+	// starts. Running downloads and cloud transfers continue, and downloads
+	// resume on their own once the balance is back at the reserve. 0
+	// disables the reserve; missing or negative values in config files are
+	// reset to 0 during config loading.
+	MinFairUsePoints int `yaml:"MinFairUsePoints" json:"MinFairUsePoints"`
+
 	ArrHistoryUpdateIntervalSeconds int `yaml:"ArrHistoryUpdateIntervalSeconds" json:"ArrHistoryUpdateIntervalSeconds"`
 
 	// ErroredTransferDeleteGracePeriodSeconds is how long an errored

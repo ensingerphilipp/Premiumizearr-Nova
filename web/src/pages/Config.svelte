@@ -33,6 +33,7 @@
     WebRoot: "",
     SimultaneousDownloads: 0,
     MaxActivePremiumizeTransfers: 20,
+    MinFairUsePoints: 0,
     DownloadSpeedLimit: 100,
     EnableTlsCheck: false,
     TransferOnlyMode: false,
@@ -55,6 +56,7 @@
     ["PollBlackholeIntervalMinutes", "Poll Blackhole Interval Minutes"],
     ["SimultaneousDownloads", "Simultaneous Downloads"],
     ["MaxActivePremiumizeTransfers", "Maximum Active Premiumize Transfers"],
+    ["MinFairUsePoints", "Fair-Use Reserve (points)"],
     ["DownloadSpeedLimit", "SpeedLimit per Download in Megabytes / s"],
   ];
 
@@ -433,6 +435,14 @@
           labelText="Maximum Active Premiumize Transfers"
           helperText="Counts every active transfer on the account, including manually added ones - keep it below your Premiumize limit for headroom for manual transfers."
           bind:value={config.MaxActivePremiumizeTransfers}
+        />
+        <TextInput
+          type="number"
+          min={0}
+          disabled={inputDisabled}
+          labelText="Fair-Use Reserve (points)"
+          helperText="No new download starts while your Premiumize fair-use points (regular + booster) are below this value; running downloads and cloud transfers continue. 1 point is about 1 GB. 0 disables the reserve."
+          bind:value={config.MinFairUsePoints}
         />
         <TextInput
           type="number"

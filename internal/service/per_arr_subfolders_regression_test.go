@@ -44,6 +44,10 @@ type pmeStub struct {
 	transferTargets []string
 	createdFolders  []string
 	transfers       []premiumizeme.Transfer
+	// accountInfo replaces the default /api/account/info body when set;
+	// accountInfoFail makes that endpoint alone return 500.
+	accountInfo     string
+	accountInfoFail bool
 }
 
 func newPmeStub(t *testing.T, failAll bool) *pmeStub {
@@ -95,6 +99,15 @@ func (s *pmeStub) handle(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case r.URL.Path == "/api/account/info":
+		if s.accountInfoFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"status":"error","message":"pme down"}`))
+			return
+		}
+		if s.accountInfo != "" {
+			_, _ = w.Write([]byte(s.accountInfo))
+			return
+		}
 		_, _ = w.Write([]byte(`{"status":"success","limit_used":0.25,"booster_points":0}`))
 	case r.URL.Path == "/api/folder/list":
 		if s.gateList != nil {

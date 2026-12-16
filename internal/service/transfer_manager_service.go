@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -65,7 +66,19 @@ type TransferManagerService struct {
 	erroredTransfers      map[string]*erroredTransferState // Maps premiumize.me transfer ID to grace-period tracking state
 	processingWG          *sync.WaitGroup                  // Tracks in-flight report/delete goroutines so callers can synchronize with them
 	nowFunc               func() time.Time
+	// statusMutex guards status and the fair-use reserve state below: the
+	// poll loop writes them, web handlers and config callbacks read or
+	// reset them from other goroutines.
+	statusMutex      *sync.Mutex
+	fairUsePaused    bool      // new downloads are held by MinFairUsePoints
+	fairUseUnknown   bool      // the last balance lookup failed
+	fairUseNextCheck time.Time // while paused, premiumize.me is not asked again before this
 }
+
+// fairUseRecheckInterval is how long a fair-use pause holds before the
+// balance is looked up again. The regular balance refills once a day, so a
+// short interval would only add API calls.
+const fairUseRecheckInterval = 5 * time.Minute
 
 // Handle
 func (t TransferManagerService) New() TransferManagerService {
@@ -87,6 +100,10 @@ func (t TransferManagerService) New() TransferManagerService {
 	t.erroredTransfers = make(map[string]*erroredTransferState, 0)
 	t.processingWG = &sync.WaitGroup{}
 	t.nowFunc = time.Now
+	t.statusMutex = &sync.Mutex{}
+	t.fairUsePaused = false
+	t.fairUseUnknown = false
+	t.fairUseNextCheck = time.Time{}
 	return t
 }
 
@@ -187,6 +204,15 @@ func (manager *TransferManagerService) ConfigUpdatedCallback(currentConfig confi
 
 	if downloadsDirChanged || transferChanged || arrsChanged || toggleChanged {
 		manager.resolveArrFolders()
+	}
+
+	if currentConfig.MinFairUsePoints != newConfig.MinFairUsePoints {
+		log.Infof("MinFairUsePoints changed from %d to %d", currentConfig.MinFairUsePoints, newConfig.MinFairUsePoints)
+		// A new reserve applies on the next poll instead of after the
+		// current pause interval.
+		manager.statusMutex.Lock()
+		manager.fairUseNextCheck = time.Time{}
+		manager.statusMutex.Unlock()
 	}
 }
 
@@ -442,7 +468,96 @@ func (manager *TransferManagerService) GetTransfers() *[]premiumizeme.Transfer {
 	return &manager.transfers
 }
 func (manager *TransferManagerService) GetStatus() string {
+	manager.statusMutex.Lock()
+	defer manager.statusMutex.Unlock()
 	return manager.status
+}
+
+// fairUseAllowsNewDownload reports whether a new top-level download may
+// start under the MinFairUsePoints reserve. Every download to disk costs
+// premiumize.me fair-use points (about 1 point per GB), so the reserve keeps
+// points free for use outside Premiumizearr. It is called only when a
+// download would otherwise start, so a disabled reserve, an idle queue or a
+// reached SimultaneousDownloads cap cost no API calls.
+//
+// Downloads that already started are not interrupted, so the balance can
+// end below the reserve by the size of those jobs. A failed or incomplete
+// balance lookup fails open (downloads continue), mirroring the blackhole
+// fair-use check.
+func (manager *TransferManagerService) fairUseAllowsNewDownload() bool {
+	minPoints := 0
+	if mu := config.UpdateMu(); mu != nil {
+		mu.RLock()
+		minPoints = manager.config.MinFairUsePoints
+		mu.RUnlock()
+	} else {
+		minPoints = manager.config.MinFairUsePoints
+	}
+
+	if minPoints <= 0 {
+		manager.statusMutex.Lock()
+		if manager.fairUsePaused || manager.fairUseUnknown {
+			manager.status = ""
+		}
+		manager.fairUsePaused = false
+		manager.fairUseUnknown = false
+		manager.statusMutex.Unlock()
+		return true
+	}
+
+	now := manager.now()
+	manager.statusMutex.Lock()
+	holdPause := manager.fairUsePaused && now.Before(manager.fairUseNextCheck)
+	manager.statusMutex.Unlock()
+	if holdPause {
+		return false
+	}
+
+	// The lookup runs outside statusMutex: GetStatus must not wait for a
+	// slow premiumize.me response.
+	accountInfo, err := manager.premiumizemeClient.GetAccountInfo()
+	remaining, known := 0.0, false
+	if err == nil {
+		remaining, known = accountInfo.RemainingFairUsePoints()
+	}
+
+	manager.statusMutex.Lock()
+	defer manager.statusMutex.Unlock()
+
+	if !known {
+		if !manager.fairUseUnknown {
+			if err != nil {
+				log.Warnf("Could not check Premiumize fair-use points; continuing downloads: %s", err)
+			} else {
+				log.Warn("Premiumize did not report fair-use points; continuing downloads")
+			}
+		}
+		manager.fairUseUnknown = true
+		manager.fairUsePaused = false
+		manager.status = "Premiumize fair-use points unknown; continuing downloads"
+		return true
+	}
+	manager.fairUseUnknown = false
+
+	// Whole points only: a balance of 199.6 is below a reserve of 200 and
+	// must not be shown as "200 left".
+	left := int(math.Floor(remaining))
+	if remaining < float64(minPoints) {
+		if !manager.fairUsePaused {
+			log.Warnf("Premiumize fair-use points (%d left) are below MinFairUsePoints (%d); new downloads are paused, running downloads and cloud transfers continue", left, minPoints)
+		}
+		manager.fairUsePaused = true
+		manager.fairUseNextCheck = now.Add(fairUseRecheckInterval)
+		manager.status = fmt.Sprintf("Downloads paused: %d Premiumize fair-use points left, reserve is %d (MinFairUsePoints)", left, minPoints)
+		return false
+	}
+
+	if manager.fairUsePaused {
+		log.Infof("Premiumize fair-use points (%d left) reached MinFairUsePoints (%d) again; resuming downloads", left, minPoints)
+	}
+	manager.fairUsePaused = false
+	manager.status = ""
+	return true
 }
 
 func (manager *TransferManagerService) TaskUpdateTransfersList() {
@@ -915,7 +1030,7 @@ func (manager *TransferManagerService) TaskCheckPremiumizeDownloadsFolder() {
 		}
 		localDir := filepath.Join(downloadsDir, slug)
 		if !manager.checkFolder(folderID, localDir, rootExclusions{}) {
-			return // SimultaneousDownloads cap reached
+			return // SimultaneousDownloads cap or MinFairUsePoints reserve reached
 		}
 	}
 }
@@ -964,6 +1079,14 @@ func (manager *TransferManagerService) checkFolder(premiumizeFolderID, localDir 
 
 		if manager.countDownloads() >= simultaneousDownloads {
 			log.Debugf("Not processing any more transfers, %d are running and cap is %d", manager.countDownloads(), simultaneousDownloads)
+			return false
+		}
+
+		// Only a folder starts a download to disk, which costs fair-use
+		// points; a file item is just wrapped into a folder on
+		// premiumize.me, which is free and stays allowed.
+		if item.Type == "folder" && !manager.fairUseAllowsNewDownload() {
+			log.Debugf("Not starting download of %s: below the MinFairUsePoints reserve", item.Name)
 			return false
 		}
 

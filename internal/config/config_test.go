@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path"
 	"strings"
@@ -159,6 +160,64 @@ func TestLoadConfigFromDiskKeepsSetMaxActiveTransfers(t *testing.T) {
 	}
 	if cfg.MaxActivePremiumizeTransfers != 25 {
 		t.Fatalf("MaxActivePremiumizeTransfers = %d, want 25 (the explicitly set value)", cfg.MaxActivePremiumizeTransfers)
+	}
+}
+
+// TestLoadConfigFromDiskBackfillsMinFairUsePoints verifies that a config
+// file without a non-negative MinFairUsePoints — the key missing (every
+// config written before the setting existed) or a negative value — loads
+// with the reserve disabled (0), and that the backfilled value is written
+// back to the file.
+func TestLoadConfigFromDiskBackfillsMinFairUsePoints(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+	}{
+		{name: "missing key", value: ""},
+		{name: "explicit negative", value: "-50"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := "PremiumizemeAPIKey: xxxxxxxxx\n"
+			if test.value != "" {
+				file += "MinFairUsePoints: " + test.value + "\n"
+			}
+			writeConfigFile(t, dir, file)
+
+			cfg, err := loadConfigFromDisk(dir)
+			if err != nil {
+				t.Fatalf("loadConfigFromDisk() error = %v, want nil", err)
+			}
+			if cfg.MinFairUsePoints != 0 {
+				t.Fatalf("MinFairUsePoints = %d, want 0 (reserve disabled)", cfg.MinFairUsePoints)
+			}
+
+			rewritten := readConfigFile(t, dir)
+			if !strings.Contains(rewritten, "MinFairUsePoints: 0") {
+				t.Fatalf("config file does not contain the backfilled value:\n%s", rewritten)
+			}
+		})
+	}
+}
+
+// TestLoadConfigFromDiskKeepsSetMinFairUsePoints verifies that an
+// explicitly set reserve, including an explicit 0, is preserved on load.
+func TestLoadConfigFromDiskKeepsSetMinFairUsePoints(t *testing.T) {
+	for _, value := range []int{0, 200} {
+		t.Run(fmt.Sprint(value), func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfigFile(t, dir, fmt.Sprintf("PremiumizemeAPIKey: xxxxxxxxx\nMinFairUsePoints: %d\n", value))
+
+			cfg, err := loadConfigFromDisk(dir)
+			if err != nil {
+				t.Fatalf("loadConfigFromDisk() error = %v, want nil", err)
+			}
+			if cfg.MinFairUsePoints != value {
+				t.Fatalf("MinFairUsePoints = %d, want %d (the explicitly set value)", cfg.MinFairUsePoints, value)
+			}
+		})
 	}
 }
 

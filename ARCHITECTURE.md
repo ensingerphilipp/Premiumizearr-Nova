@@ -73,6 +73,13 @@ serves the SPA from ./static + JSON API. No authentication by design.
 - Concurrency capped by `SimultaneousDownloads`: `countDownloads()` counts
   active top-level folder jobs (from admission in `HandleFinishedItem` until
   the job's deferred removal); transient child-file entries do not count.
+- Fair-use reserve (`MinFairUsePoints`, 0 = off): before a folder job is
+  admitted, `fairUseAllowsNewDownload()` reads `/account/info` and stops the
+  poll while `(1 - limit_used) * 1000 + booster_points` is below the reserve.
+  A pause holds for 5 minutes without new lookups (a config change ends the
+  hold); file items are still wrapped (free); running jobs are not
+  interrupted; a failed lookup fails open. The pause shows as the
+  `/api/transfers` status.
 - Failed items get a 30-minute in-memory cooldown; on success the Premiumize
   folder is deleted.
 - `CleanUpDownloadDirPeriod` deletes files older than 4 days from the
@@ -228,8 +235,8 @@ checks; never downloads or installs toolchains (verification exports
    - `*config.Config` mutated by `POST /api/config` (`UpdateConfig`) while the
      15s poll loops read fields (`SimultaneousDownloads`, `TransferOnlyMode`,
      …).
-   - `TransferManagerService.status`/`runningTask`/`lastUpdated` written
-     unlocked, read by web handlers.
+   - `TransferManagerService.runningTask`/`lastUpdated` written unlocked,
+     read by web handlers (`status` is guarded by `statusMutex`).
    - `DirectoryWatcherService.downloadsFolderID` written unlocked in `Start`,
      read under `mu` elsewhere.
    - `WebServerService.ConfigUpdatedCallback` does `srv.Close()` + `Start()`

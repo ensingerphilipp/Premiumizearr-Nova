@@ -51,6 +51,8 @@ New blackhole submissions pause automatically when the Premiumize fair-use quota
 
 Blackhole submissions are capped at 20 active Premiumize transfers by default. The cap counts every active transfer on the account, including downloads added manually, so it is a shared pool: keep the cap below your Premiumize limit if you want headroom for manual transfers. Set `MaxActivePremiumizeTransfers` in the configuration to choose a different cap.
 
+Optionally, Premiumizearr keeps a fair-use reserve for your other Premiumize use (streaming, manual downloads). Downloads to disk cost fair-use points (about 1 point per GB). With `MinFairUsePoints` set, no new download starts while your remaining points (regular + booster) are below that value; the Transfers table shows the pause. Running downloads finish, so the balance can end a little below the reserve, and cloud transfers keep running, so finished items wait on Premiumize. Downloads resume on their own once the balance is back at the reserve (the regular points refill daily). The balance is checked again every 5 minutes while paused; if it cannot be read, downloads continue as before. `0` (the default) disables the reserve.
+
 ## Install
 
 ### Docker
@@ -141,6 +143,7 @@ All settings live in `config.yaml` (Docker: inside your `/data` mount) and can a
 | `TransferOnlyMode` | `false` | If `true`, Premiumizearr only creates cloud transfers and never downloads files to disk. |
 | `EnableTlsCheck` | `false` | If `true`, verifies premiumize.me TLS certificates (not recommended due to instability with some CDNs). |
 | `MaxActivePremiumizeTransfers` | `20` | Pauses new blackhole submissions while the account has this many active transfers (shared pool — transfers outside of premiuzearr count too). |
+| `MinFairUsePoints` | `0` | Fair-use reserve: no new download to disk starts while the account's remaining fair-use points (regular + booster) are below this value. Running downloads and cloud transfers continue. `0` disables it. |
 
 ### *Arr apps
 | Setting | Default | Description |
