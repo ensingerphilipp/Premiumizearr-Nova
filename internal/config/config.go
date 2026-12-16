@@ -199,6 +199,12 @@ func loadConfigFromDisk(altConfigLocation string) (Config, error) {
 		updated = true
 	}
 
+	if configInterface["MinFairUsePoints"] == nil || config.MinFairUsePoints < 0 {
+		log.Info("MinFairUsePoints not set to a non-negative value, setting to 0 (fair-use reserve disabled)")
+		config.MinFairUsePoints = 0
+		updated = true
+	}
+
 	config.altConfigLocation = altConfigLocation
 
 	if updated {
@@ -237,6 +243,7 @@ func defaultConfig() Config {
 		WebRoot:                                 "",
 		SimultaneousDownloads:                   5,
 		MaxActivePremiumizeTransfers:            DefaultMaxActivePremiumizeTransfers,
+		MinFairUsePoints:                        0,
 		DownloadSpeedLimit:                      100,
 		EnableTlsCheck:                          false,
 		TransferOnlyMode:                        false,

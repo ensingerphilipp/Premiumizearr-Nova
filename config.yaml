@@ -22,6 +22,7 @@ bindPort: "8182"
 WebRoot: ""
 SimultaneousDownloads: 5
 MaxActivePremiumizeTransfers: 20
+MinFairUsePoints: 0
 DownloadSpeedLimit: 100
 EnableTlsCheck: false
 TransferOnlyMode: false

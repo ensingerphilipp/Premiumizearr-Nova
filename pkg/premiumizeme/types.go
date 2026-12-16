@@ -19,6 +19,35 @@ func (accountInfo AccountInfoResponse) QuotaExhausted() bool {
 		*accountInfo.BoosterPoints <= 0
 }
 
+// FairUseRegularPointsMax is the regular fair-use balance of a premium
+// account: it starts at 1000 points, which is also the most it can hold
+// (premiumize.me help, "How much can I download?"). limit_used is the used
+// fraction of this balance; booster points are reported separately.
+const FairUseRegularPointsMax = 1000.0
+
+// RemainingFairUsePoints returns the fair-use points the account can still
+// spend: the unused part of the regular balance plus any booster points.
+// As a rule of thumb, 1 point is 1 GB of download traffic. ok is false when
+// the response carries no limit_used, so callers can treat the balance as
+// unknown instead of as empty.
+func (accountInfo AccountInfoResponse) RemainingFairUsePoints() (points float64, ok bool) {
+	if accountInfo.LimitUsed == nil {
+		return 0, false
+	}
+	used := *accountInfo.LimitUsed
+	if used < 0 {
+		used = 0
+	}
+	if used > 1 {
+		used = 1
+	}
+	points = (1 - used) * FairUseRegularPointsMax
+	if accountInfo.BoosterPoints != nil && *accountInfo.BoosterPoints > 0 {
+		points += *accountInfo.BoosterPoints
+	}
+	return points, true
+}
+
 type GenerateZipResponse struct {
 	Status   string `json:"status"`
 	Location string `json:"location"`

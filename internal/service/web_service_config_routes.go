@@ -26,9 +26,20 @@ var numericConfigFields = []string{
 	"PollBlackholeIntervalMinutes",
 	"SimultaneousDownloads",
 	"MaxActivePremiumizeTransfers",
+	"MinFairUsePoints",
 	"DownloadSpeedLimit",
 	"ArrHistoryUpdateIntervalSeconds",
 	"ErroredTransferDeleteGracePeriodSeconds",
+}
+
+// optionalConfigPayloadFields may be missing from a POST /api/config
+// payload, so API clients written before these settings existed keep
+// working. A missing value decodes as 0: for MaxActivePremiumizeTransfers
+// the next config load normalizes that back to the default, for
+// MinFairUsePoints 0 means the fair-use reserve is disabled.
+var optionalConfigPayloadFields = map[string]bool{
+	"MaxActivePremiumizeTransfers": true,
+	"MinFairUsePoints":             true,
 }
 
 // configJSONKeySet is the set of JSON keys of config.Config's exported
@@ -74,9 +85,10 @@ func numericConfigFieldFor(key string) (string, bool) {
 // validateConfigPayload rejects a top-level JSON null payload, an incomplete
 // payload for required config fields (missing fields would be silently zeroed
 // by whole-struct replace), and explicit JSON null for numeric fields.
-// MaxActivePremiumizeTransfers stays optional here for older API clients; a
-// missing value stores 0 (cap disabled) like any other as-is value, and the
-// next config load normalizes it back to the default.
+// MaxActivePremiumizeTransfers and MinFairUsePoints stay optional here for
+// older API clients (optionalConfigPayloadFields); a missing value stores 0
+// like any other as-is value: the next config load normalizes the cap back
+// to its default, and a 0 reserve is disabled.
 // An explicit 0 remains valid for settings where 0 has a meaning, such as an
 // unlimited download speed.
 func validateConfigPayload(body []byte) error {
@@ -92,9 +104,9 @@ func validateConfigPayload(body []byte) error {
 	}
 	var missing []string
 	for key := range configJSONKeySet {
-		// Keep the new cap optional for older API clients; a missing value
-		// stores 0, which the config load normalizes to the default.
-		if key == "MaxActivePremiumizeTransfers" {
+		// Settings added after the first API clients stay optional; see
+		// optionalConfigPayloadFields.
+		if optionalConfigPayloadFields[key] {
 			continue
 		}
 		if _, present := raw[key]; !present {

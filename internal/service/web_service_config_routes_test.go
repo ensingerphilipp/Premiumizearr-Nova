@@ -128,6 +128,52 @@ func TestConfigHandlerAcceptsExplicitZeroNumericFields(t *testing.T) {
 	}
 }
 
+// TestConfigHandlerMinFairUsePointsOptionalAndStored covers the fair-use
+// reserve on the config route: an API client that predates the setting and
+// omits it keeps working (the reserve is stored as 0, disabled), and a
+// value sent by the UI is stored as-is.
+func TestConfigHandlerMinFairUsePointsOptionalAndStored(t *testing.T) {
+	post := func(t *testing.T, ws *WebServerService, body string) ConfigChangeResponse {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/config", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		ws.ConfigHandler(rec, req)
+		var resp ConfigChangeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshaling response %q: %v", rec.Body.String(), err)
+		}
+		return resp
+	}
+
+	t.Run("omitted", func(t *testing.T) {
+		ws, cfg := newConfigRouteTestService(t)
+		cfg.MinFairUsePoints = 150
+		// zeroNumericFieldsPayload predates the setting and does not carry it.
+		if strings.Contains(zeroNumericFieldsPayload, "MinFairUsePoints") {
+			t.Fatalf("fixture unexpectedly carries MinFairUsePoints")
+		}
+		if resp := post(t, ws, zeroNumericFieldsPayload); !resp.Succeeded {
+			t.Fatalf("succeeded = false for a payload without MinFairUsePoints: %s", resp.Status)
+		}
+		if cfg.MinFairUsePoints != 0 {
+			t.Fatalf("MinFairUsePoints = %d, want 0 (omitted means the reserve is disabled)", cfg.MinFairUsePoints)
+		}
+	})
+
+	t.Run("set", func(t *testing.T) {
+		ws, cfg := newConfigRouteTestService(t)
+		body := strings.Replace(zeroNumericFieldsPayload,
+			`"MaxActivePremiumizeTransfers":0`,
+			`"MaxActivePremiumizeTransfers":0,"MinFairUsePoints":200`, 1)
+		if resp := post(t, ws, body); !resp.Succeeded {
+			t.Fatalf("succeeded = false for MinFairUsePoints 200: %s", resp.Status)
+		}
+		if cfg.MinFairUsePoints != 200 {
+			t.Fatalf("MinFairUsePoints = %d, want 200", cfg.MinFairUsePoints)
+		}
+	})
+}
+
 // TestConfigHandlerRejectsNullBody is the regression test for review finding
 // R1-1: a top-level JSON null body unmarshals into a nil raw map
 // (validation no-op) and into a zero-value config.Config (decode no-op), so
