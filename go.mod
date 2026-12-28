@@ -11,7 +11,7 @@ require (
 	github.com/orandin/lumberjackrus v1.0.1
 	github.com/sirupsen/logrus v1.10.2
 	go.yaml.in/yaml/v4 v4.0.0
-	golift.io/starr v1.4.1
+	golift.io/starr v1.5.0
 )
 
 require (
