@@ -20,5 +20,7 @@ golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
 golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
 golift.io/starr v1.4.1 h1:EthN/Fp9ZHh1vNBVujdA/VXONhYGUZT2xhohpANmGaA=
 golift.io/starr v1.4.1/go.mod h1:Oz8bBp9Rg697u5oxSbF4LmFn9iV3nHx/cF3DH/fyhdY=
+golift.io/starr v1.5.0 h1:2m8QQlF9RE9bxj+Kp0mSetPP27hLSNdzJ0Cm+6AkL9g=
+golift.io/starr v1.5.0/go.mod h1:v2B1TXkqW3geHRIrspgmwkhDPlD5PAgH0Z1M9HGKh6M=
 gopkg.in/natefinch/lumberjack.v2 v2.2.1 h1:bBRl1b0OH9s/DuPhuXpNl+VtCaJXFZ5/uEFST95x9zc=
 gopkg.in/natefinch/lumberjack.v2 v2.2.1/go.mod h1:YD8tP3GAjkrDg1eZH7EGmyESg/lsYskCTPBJVb9jqSc=
